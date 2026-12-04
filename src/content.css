@@ -33,61 +33,42 @@
 	background: none;
 }
 
-@media (prefers-color-scheme: dark) {
-	.omni-extension {
-		--background: #1e2128;
-		--border: #35373e;
-		--text: #f1f1f1;
-		--text-2: #c5c6ca;
-		--text-3: #a5a5ae;
-		--select: #17191e;
-		--accent: #6068d2;
-		--accent-hover: #484fac;
-		--shortcut: #383e4a;
-		--placeholder: #63687b;
-		--background-2: #292d36;
-	}
+/* Windows 11 Fluent tokens. On :host so the toast (outside .omni-extension) gets them too. */
+:host {
+	--font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+	--ease: cubic-bezier(0, 0, 0, 1);
+	--background: rgba(243, 243, 243, 0.85);
+	--border: rgba(0, 0, 0, 0.0578);
+	--text: rgba(0, 0, 0, 0.896);
+	--text-2: rgba(0, 0, 0, 0.75);
+	--text-3: rgba(0, 0, 0, 0.606);
+	--select: rgba(0, 0, 0, 0.0373);
+	--accent: #005FB8;
+	--accent-hover: #196EBF;
+	--shortcut: rgba(0, 0, 0, 0.06);
+	--placeholder: rgba(0, 0, 0, 0.446);
+	--background-2: rgba(255, 255, 255, 0.7);
+	--shadow: 0 8px 16px rgba(0, 0, 0, 0.14), 0 0 2px rgba(0, 0, 0, 0.12);
+	--overlay: rgba(0, 0, 0, 0.2);
 }
-@media (prefers-color-scheme: light) {
-	.omni-extension {
-		--background: #fafcff;
-		--border: #f2f3fb;
-		--text: #2b2d41;
-		--text-2: #2b2d41;
-		--text-3: #929db2;
-		--select: #eff3f9;
-		--accent: #6068d2;
-		--accent-hover: #484fac;
-		--shortcut: #dadeea;
-		--placeholder: #bac2d1;
-		--background-2: #292d36;
+@media (prefers-color-scheme: dark) {
+	:host {
+		--background: rgba(44, 44, 44, 0.82);
+		--border: rgba(255, 255, 255, 0.0837);
+		--text: #FFFFFF;
+		--text-2: rgba(255, 255, 255, 0.786);
+		--text-3: rgba(255, 255, 255, 0.544);
+		--select: rgba(255, 255, 255, 0.0605);
+		--accent: #4CC2FF;
+		--accent-hover: #47B1E8;
+		--shortcut: rgba(255, 255, 255, 0.0837);
+		--placeholder: rgba(255, 255, 255, 0.544);
+		--background-2: rgba(255, 255, 255, 0.0605);
+		--shadow: 0 8px 16px rgba(0, 0, 0, 0.26), 0 0 2px rgba(0, 0, 0, 0.3);
+		--overlay: rgba(0, 0, 0, 0.3);
 	}
 }
 
-@font-face {
-	font-family: "Inter";
-	font-style: normal;
-	font-weight: 400;
-	src: url("chrome-extension://__MSG_@@extension_id__/assets/Inter-Regular.ttf");
-}
-@font-face {
-	font-family: "Inter";
-	font-style: normal;
-	font-weight: 500;
-	src: url("chrome-extension://__MSG_@@extension_id__/assets/Inter-Medium.ttf");
-}
-@font-face {
-	font-family: "Inter";
-	font-style: normal;
-	font-weight: 600;
-	src: url("chrome-extension://__MSG_@@extension_id__/assets/Inter-SemiBold.ttf");
-}
-@font-face {
-	font-family: "Inter";
-	font-style: normal;
-	font-weight: 700;
-	src: url("chrome-extension://__MSG_@@extension_id__/assets/Inter-Bold.ttf");
-}
 .omni-extension * {
 	display: block;
 	width: unset;
@@ -101,14 +82,15 @@
 	line-height: normal;
 }
 .omni-extension {
-	font-family: Inter !important;
+	font-family: var(--font) !important;
 	z-index: 99999999999;
 }
 .omni-extension #omni-wrap {
 	position: fixed;
 	width: 700px;
+	max-width: calc(100vw - 32px);
 	border: 1px solid transparent;
-	border-radius: 5px;
+	border-radius: 8px;
 	margin: auto;
 	top: 0px;
 	right: 0px;
@@ -116,24 +98,39 @@
 	left: 0px;
 	z-index: 9999999999;
 	height: 540px;
-	transition: all 0.2s cubic-bezier(0.05, 0.03, 0.35, 1);
 	pointer-events: all;
 }
 .omni-extension #omni {
 	position: absolute;
 	width: 100%;
 	background: var(--background);
+	-webkit-backdrop-filter: blur(30px) saturate(125%);
+	backdrop-filter: blur(30px) saturate(125%);
 	border: 1px solid var(--border);
-	border-radius: 5px;
+	border-radius: 8px;
+	box-shadow: var(--shadow);
+	overflow: hidden;
 	top: 0px;
 	left: 0px;
 	z-index: 9999999998;
 	height: fit-content;
-	transition: all 0.2s cubic-bezier(0.05, 0.03, 0.35, 1);
+	transition-property: opacity, transform;
+	transition-duration: 0.167s;
+	transition-timing-function: var(--ease);
 	display: block;
 }
+/* Open from display:none: animate in from these values */
+@starting-style {
+	.omni-extension #omni {
+		transform: scale(0.98);
+		opacity: 0;
+	}
+	.omni-extension #omni-overlay {
+		opacity: 0;
+	}
+}
 .omni-closing #omni {
-	transform: scale(0.9);
+	transform: scale(0.98);
 	opacity: 0;
 }
 .omni-closing {
@@ -146,10 +143,9 @@
 	position: fixed;
 	top: 0px;
 	left: 0px;
-	background-color: #000;
+	background-color: var(--overlay);
 	z-index: 9999;
-	opacity: 0.6;
-	transition: all 0.1s cubic-bezier(0.05, 0.03, 0.35, 1);
+	transition: opacity 0.167s var(--ease);
 }
 .omni-closing #omni-overlay {
 	opacity: 0 !important;
@@ -179,8 +175,10 @@
 }
 .omni-extension .omni-shortcut {
 	display: inline-block !important;
-	font-size: 13px;
-	border-radius: 5px;
+	font-size: 12px;
+	border-radius: 4px;
+	border: 1px solid var(--border);
+	box-sizing: border-box;
 	background-color: var(--shortcut);
 	color: var(--text);
 	text-align: center;
@@ -194,7 +192,7 @@
 	background: transparent;
 	border: 0px;
 	outline: none;
-	font-size: 20px;
+	font-size: 18px;
 	font-weight: 400;
 	height: 50px;
 	width: 92%;
@@ -203,7 +201,7 @@
 	display: block;
 	color: var(--text);
 	caret-color: var(--accent);
-	font-family: Inter !important;
+	font-family: var(--font) !important;
 	margin-top: 5px;
 	margin-bottom: 5px;
 	box-sizing: border-box;
@@ -230,8 +228,10 @@
 	position: relative;
 }
 .omni-extension .omni-item {
-	height: 60px;
-	width: 100%;
+	height: 56px;
+	margin: 2px 6px;
+	width: calc(100% - 12px);
+	border-radius: 4px;
 }
 .omni-extension .omni-item:hover {
 	cursor: pointer;
@@ -240,12 +240,16 @@
 	background-color: var(--select);
 	position: relative;
 }
+/* Windows 11 list selection: short rounded accent pill on the left */
 .omni-extension .omni-item-active:before {
-	height: 100%;
+	height: 16px;
+	top: 20px;
+	left: 0px;
 	position: absolute;
 	display: block;
 	content: "";
-	width: 2px;
+	width: 3px;
+	border-radius: 2px;
 	background-color: var(--accent);
 }
 .omni-extension .omni-select {
@@ -291,7 +295,7 @@
 .omni-extension .omni-item-name {
 	color: var(--text-2);
 	font-size: 14px;
-	font-weight: 500;
+	font-weight: 400;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -302,8 +306,8 @@
 }
 .omni-extension .omni-item-desc {
 	color: var(--text-3);
-	margin-top: 5px;
-	font-size: 14px;
+	margin-top: 2px;
+	font-size: 12px;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -348,8 +352,8 @@
 }
 #omni-extension-toast {
 	text-align: center;
-	font-family: Inter;
-	font-weight: 500;
+	font-family: var(--font);
+	font-weight: 400;
 	font-size: 14px;
 	position: fixed;
 	width: fit-content;
@@ -359,7 +363,11 @@
 	right: 0px;
 	margin: auto;
 	background: var(--background);
-	border-radius: 5px;
+	-webkit-backdrop-filter: blur(30px) saturate(125%);
+	backdrop-filter: blur(30px) saturate(125%);
+	border: 1px solid var(--border);
+	box-shadow: var(--shadow);
+	border-radius: 8px;
 	height: 40px;
 	line-height: 40px;
 	display: block;
@@ -367,7 +375,7 @@
 	padding-right: 10px;
 	visibility: hidden;
 	opacity: 0;
-	transition: all 0.2s cubic-bezier(0.05, 0.03, 0.35, 1);
+	transition: all 0.167s var(--ease);
 	z-index: 99999999;
 }
 #omni-extension-toast img {
@@ -380,4 +388,12 @@
 	bottom: 20px !important;
 	opacity: 1 !important;
 	visibility: visible !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.omni-extension #omni,
+	.omni-extension #omni-overlay,
+	#omni-extension-toast {
+		transition: none;
+	}
 }

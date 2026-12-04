@@ -11,7 +11,7 @@ const ext = join(here, "..", "src");
 // Content scripts don't run on file:// by default, so serve fixtures over http.
 const server = createServer(async (req, res) => {
 	try {
-		const body = await readFile(join(here, "fixtures", req.url.replace(/^\//, "")));
+		const body = await readFile(join(here, "fixtures", req.url.replace(/^\//, "").split("?")[0]));
 		res.writeHead(200, { "content-type": "text/html" }).end(body);
 	} catch {
 		res.writeHead(404).end();
@@ -27,13 +27,14 @@ const context = await chromium.launchPersistentContext("", {
 const sw = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
 
 const openPages = [];
+let pageSeq = 0;
 async function newPage(fixture, { colorScheme = "light", reducedMotion = "no-preference" } = {}) {
 	const page = await context.newPage();
 	openPages.push(page);
 	await page.emulateMedia({ colorScheme, reducedMotion });
 	page.errors = [];
 	page.on("pageerror", (e) => page.errors.push(e));
-	await page.goto(url(fixture));
+	await page.goto(`${url(fixture)}?p=${pageSeq++}`); // unique URL so openOmni targets exactly this tab
 	await page.locator("#omni-extension").waitFor({ state: "attached", timeout: 5000 }); // wait for Omni to inject
 	return page;
 }
@@ -89,6 +90,33 @@ const tests = {
 		const handlers = await page.evaluate(() => document.getElementById("omni-host").shadowRoot.querySelectorAll("[onerror],[onload]").length);
 		assert.equal(handlers, 0, "no inline event-handler attributes in Omni rows");
 	},
+	async theme_follows_system() {
+		for (const [colorScheme, accent] of [["dark", "#4cc2ff"], ["light", "#005fb8"]]) {
+			const page = await newPage("plain.html", { colorScheme });
+			await openOmni(page);
+			assert.equal((await style(page.locator("#omni-extension"), "--accent")).trim().toLowerCase(), accent, colorScheme);
+		}
+	},
+	async fluent_shape() {
+		const page = await newPage("plain.html");
+		await openOmni(page);
+		assert.equal(await style(page.locator("#omni"), "border-radius"), "8px");
+		assert.match(await style(page.locator("#omni-extension input"), "font-family"), /^"Segoe UI Variable Text"/);
+		assert.notEqual(await style(page.locator("#omni"), "backdrop-filter"), "none");
+	},
+	async motion() {
+		const page = await newPage("plain.html");
+		await openOmni(page);
+		assert.equal(await style(page.locator("#omni"), "transition-duration"), "0.167s");
+		const reduced = await newPage("plain.html", { reducedMotion: "reduce" });
+		await openOmni(reduced);
+		assert.equal(await style(reduced.locator("#omni"), "transition-duration"), "0s");
+	},
+	async no_inter() {
+		const css = await readFile(join(ext, "content.css"), "utf8");
+		assert.doesNotMatch(css, /font-family:\s*"?Inter/);
+		await assert.rejects(readFile(join(ext, "assets", "Inter-Regular.ttf")));
+	},
 	async esc_closes() {
 		const page = await newPage("plain.html");
 		await openOmni(page);
@@ -98,6 +126,24 @@ const tests = {
 		await page.close();
 	},
 };
+
+if (process.argv.includes("--screens")) {
+	const { mkdir } = await import("node:fs/promises");
+	await mkdir(join(here, "out"), { recursive: true });
+	for (const colorScheme of ["light", "dark"]) {
+		const page = await newPage("busy.html", { colorScheme });
+		await page.setViewportSize({ width: 1100, height: 720 });
+		await openOmni(page);
+		await page.keyboard.press("ArrowDown"); // show the selection pill
+		await page.mouse.move(0, 0);
+		await page.waitForTimeout(400);
+		await page.screenshot({ path: join(here, "out", `${colorScheme}.png`) });
+		console.log(`saved out/${colorScheme}.png`);
+	}
+	await context.close();
+	server.close();
+	process.exit(0);
+}
 
 const only = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 let failed = 0;
