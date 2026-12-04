@@ -40,6 +40,15 @@ async function newPage(fixture, { colorScheme = "light", reducedMotion = "no-pre
 	return page;
 }
 
+// Fire the shortcut's message without waiting for anything (what a fast typist experiences)
+async function sendOpen(page) {
+	await sw.evaluate(async (u) => {
+		const [tab] = await chrome.tabs.query({ url: u });
+		await chrome.tabs.sendMessage(tab.id, { request: "open-omni" });
+	}, page.url());
+}
+const omniValue = (page) => page.evaluate(() => document.getElementById("omni-host").shadowRoot.querySelector("input").value);
+
 export async function openOmni(page) {
 	const target = page.url();
 	await sw.evaluate(async (u) => {
@@ -134,6 +143,24 @@ const tests = {
 		await page.locator("#omni-extension input").waitFor({ state: "visible", timeout: 3000 });
 		await page.waitForTimeout(300);
 		assert.deepEqual(page.errors.map(String), []);
+	},
+	async type_right_after_open() {
+		const page = await newPage("plain.html");
+		await sendOpen(page);
+		await page.waitForTimeout(30);
+		await page.keyboard.type("Pin");
+		assert.equal(await omniValue(page), "Pin");
+		await page.waitForTimeout(300); // actions arrive after the keystrokes
+		const names = await page.locator(".omni-item-name:visible").allTextContents();
+		assert.ok(names.length && names.every((n) => n.toLowerCase().includes("pin")), `list not filtered: ${JSON.stringify(names)}`);
+	},
+	async focus_wins_over_page_stealer() {
+		const page = await newPage("focus-stealer.html");
+		await sendOpen(page);
+		await page.waitForTimeout(400);
+		await page.keyboard.type("abc");
+		assert.equal(await omniValue(page), "abc");
+		assert.equal(await page.locator("#page-input").inputValue(), "");
 	},
 	async esc_closes() {
 		const page = await newPage("plain.html");

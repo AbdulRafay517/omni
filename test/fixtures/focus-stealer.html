@@ -1,0 +1,8 @@
+<!doctype html><title>Focus stealer</title>
+<!-- Mimics editors/chat apps: a focused text field that grabs focus back whenever it loses it -->
+<textarea id="page-input" autofocus></textarea>
+<script>
+const t = document.getElementById("page-input");
+t.focus();
+t.addEventListener("blur", () => setTimeout(() => t.focus(), 0));
+</script>

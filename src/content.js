@@ -120,18 +120,21 @@ $(document).ready(() => {
 
 	// Open the omni
 	function openOmni() {
+		// Show and focus synchronously so the very first keystroke lands in the input;
+		// actions load in the background and the list catches up with whatever was typed.
+		var input = $o("#omni-extension input");
+		isOpen = true;
+		input.val("");
+		$("html, body").stop();
+		$o("#omni-extension").removeClass("omni-closing");
+		input.focus();
+		focusLock.on(input.get(0));
 		chrome.runtime.sendMessage({request:"get-actions"}, (response) => {
-			isOpen = true;
+			if (!isOpen) return;
 			actions = response.actions;
-			$o("#omni-extension input").val("");
 			populateOmni();
-			$("html, body").stop();
-			$o("#omni-extension").removeClass("omni-closing");
-			window.setTimeout(() => {
-				$o("#omni-extension input").focus();
-				focusLock.on($o("#omni-extension input").get(0));
-				$o("#omni-extension input").focus();
-			}, 100);
+			if (input.val()) search.call(input.get(0), {keyCode: 0});
+			input.focus();
 		});
 	}
 
