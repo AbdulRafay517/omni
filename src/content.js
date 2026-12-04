@@ -15,6 +15,13 @@ $(document).ready(() => {
 	host.id = "omni-host";
 	var shadow = host.attachShadow({mode: "open"});
 	document.documentElement.appendChild(host);
+	// Keys typed in Omni must not reach the page: it sees target=#omni-host (not an <input>) and would fire its shortcuts.
+	// ponytail: window/document capture-phase listeners still see the keys; unavoidable from a content script.
+	["keydown", "keypress", "keyup"].forEach((type) => host.addEventListener(type, (e) => {
+		if (type == "keydown") onKeyDown(e);
+		if (type == "keyup") { onKeyUp(e); document.onkeyup && document.onkeyup(e); }
+		e.stopPropagation();
+	}));
 	// ponytail: every Omni selector goes through the shadow root; jQuery can't bind events on a ShadowRoot, so delegation uses #omni-extension
 	var $o = (selector) => $(shadow).find(selector);
 	// Inline <style> (not <link>) so the closed state applies before first paint
@@ -33,7 +40,7 @@ $(document).ready(() => {
 		});
 
 		// New tab page workaround
-		if (window.location.href == "chrome-extension://mpanekjjajcabgnlbabmopeenljeoggm/newtab.html") {
+		if (window.location.href == chrome.runtime.getURL("newtab.html")) {
 			isOpen = true;
 			$o("#omni-extension").removeClass("omni-closing");
 			window.setTimeout(() => {
@@ -130,7 +137,7 @@ $(document).ready(() => {
 
 	// Close the omni
 	function closeOmni() {
-		if (window.location.href == "chrome-extension://mpanekjjajcabgnlbabmopeenljeoggm/newtab.html") {
+		if (window.location.href == chrome.runtime.getURL("newtab.html")) {
 			chrome.runtime.sendMessage({request:"restore-new-tab"});
 		} else {
 			isOpen = false;
@@ -380,7 +387,7 @@ $(document).ready(() => {
 	// Check which keys are down
 	var down = [];
 
-	$(document).keydown((e) => {
+	function onKeyDown(e) {
 		down[e.keyCode] = true;
 		if (down[38]) {
 			// Up key
@@ -405,7 +412,8 @@ $(document).ready(() => {
 			// Enter key
 			handleAction(e);
 		}
-	}).keyup((e) => {
+	}
+	function onKeyUp(e) {
 		if (down[18] && down[16] && down[80]) {
 			if (actions.find(x => x.action == "pin") != undefined) {
 				chrome.runtime.sendMessage({request:"pin-tab"});
@@ -431,7 +439,8 @@ $(document).ready(() => {
 		}
 
 		down = [];
-	});
+	}
+	$(document).keydown(onKeyDown).keyup(onKeyUp);
 
 	// Recieve messages from background
 	chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

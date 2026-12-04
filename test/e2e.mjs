@@ -24,7 +24,8 @@ const context = await chromium.launchPersistentContext("", {
 	channel: "chromium",
 	args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
 });
-const sw = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+let sw = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+const extUrl = (path) => new URL(path, sw.url()).href;
 
 const openPages = [];
 let pageSeq = 0;
@@ -117,6 +118,23 @@ const tests = {
 		assert.doesNotMatch(css, /font-family:\s*"?Inter/);
 		await assert.rejects(readFile(join(ext, "assets", "Inter-Regular.ttf")));
 	},
+	async page_hotkeys_not_triggered() {
+		const page = await newPage("hotkeys.html");
+		await openOmni(page);
+		await page.keyboard.type("kkk");
+		await page.waitForTimeout(200);
+		assert.equal(await page.evaluate(() => window.__hotkeys), 0, "typing in Omni must not fire the page's shortcuts");
+	},
+	async newtab_autoopens() {
+		const page = await context.newPage();
+		openPages.push(page);
+		page.errors = [];
+		page.on("pageerror", (e) => page.errors.push(e));
+		await page.goto(extUrl("newtab.html"));
+		await page.locator("#omni-extension input").waitFor({ state: "visible", timeout: 3000 });
+		await page.waitForTimeout(300);
+		assert.deepEqual(page.errors.map(String), []);
+	},
 	async esc_closes() {
 		const page = await newPage("plain.html");
 		await openOmni(page);
@@ -124,6 +142,17 @@ const tests = {
 		await page.waitForTimeout(300);
 		assert.match(await page.locator("#omni-extension").getAttribute("class"), /omni-closing/);
 		await page.close();
+	},
+	async inject_into_open_tab() {
+		// what onInstalled runs for every open tab after install/update
+		const page = await newPage("plain.html");
+		const target = page.url();
+		const error = await sw.evaluate(async (u) => {
+			const [tab] = await chrome.tabs.query({ url: u });
+			try { injectIntoTab(tab); return null; } catch (e) { return String(e); }
+		}, target);
+		assert.equal(error, null);
+		await page.waitForFunction(() => document.querySelectorAll("#omni-host").length === 2, null, { timeout: 3000 });
 	},
 };
 

@@ -1,0 +1,10 @@
+<!doctype html><title>Hotkeys</title>
+<script>
+// Typical site hotkey handler: ignore keys typed into text fields (YouTube/GitHub/Gmail pattern)
+window.__hotkeys = 0;
+document.addEventListener("keydown", (e) => {
+	if (["INPUT", "TEXTAREA"].includes(e.target.tagName) || e.target.isContentEditable) return;
+	if (e.key === "k") window.__hotkeys++;
+});
+</script>
+<p>hotkeys page</p>

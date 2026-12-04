@@ -118,13 +118,9 @@ const clearActions = () => {
 	});
 }
 
-// Open on install
-chrome.runtime.onInstalled.addListener((object) => {
-  // Inject Omni on install
-  const manifest = chrome.runtime.getManifest();
-
-  const injectIntoTab = (tab) => {
-    const scripts = manifest.content_scripts[0].js;
+// Inject Omni into an already-open tab (top-level so the e2e test can call it)
+const injectIntoTab = (tab) => {
+    const scripts = chrome.runtime.getManifest().content_scripts[0].js;
     const s = scripts.length;
 
     for (let i = 0; i < s; i++) {
@@ -133,13 +129,10 @@ chrome.runtime.onInstalled.addListener((object) => {
         files: [scripts[i]],
       });
     }
+};
 
-    chrome.scripting.insertCSS({
-      target: { tabId: tab.id },
-      files: [manifest.content_scripts[0].css[0]],
-    });
-  };
-
+// Open on install
+chrome.runtime.onInstalled.addListener((object) => {
   // Get all windows
   chrome.windows.getAll(
     {
