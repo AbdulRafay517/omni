@@ -1,3 +1,7 @@
+:host {
+	all: initial !important; /* shadow-tree !important beats page !important (e.g. `div { display:none !important }`) */
+}
+
 /* Scrollbar size */
 .omni-extension ::-webkit-scrollbar {
 	width: 10px;

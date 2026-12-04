@@ -85,6 +85,7 @@
   };
 
   var isVisible = function isVisible(node) {
+    if (node && node.nodeType === 11 && node.host) return isVisible(node.host); // fluent: walk out of shadow roots
     return !node || node === document || !isElementHidden(window.getComputedStyle(node, null)) && isVisible(node.parentNode);
   };
 

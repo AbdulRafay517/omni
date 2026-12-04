@@ -10,12 +10,22 @@ $(document).ready(() => {
 	var actions = [];
 	var isFiltered = false;
 
-	// Append the omni into the current page
-	$.get(chrome.runtime.getURL('/content.html'), (data) => {
-		$(data).appendTo('body');
+	// Append the omni into an isolated shadow root so page CSS can't reach it (and ours can't leak out)
+	var host = document.createElement("div");
+	host.id = "omni-host";
+	var shadow = host.attachShadow({mode: "open"});
+	document.documentElement.appendChild(host);
+	// ponytail: every Omni selector goes through the shadow root; jQuery can't bind events on a ShadowRoot, so delegation uses #omni-extension
+	var $o = (selector) => $(shadow).find(selector);
+	// Inline <style> (not <link>) so the closed state applies before first paint
+	$.when($.get(chrome.runtime.getURL('/content.css')), $.get(chrome.runtime.getURL('/content.html'))).done((css, html) => {
+		var data = html[0];
+		$("<style>").text(css[0]).appendTo(shadow);
+		$(data).appendTo(shadow);
+		bindOmniEvents();
 
 		// Get checkmark image for toast
-		$("#omni-extension-toast img").attr("src", chrome.runtime.getURL("assets/check.svg"));
+		$o("#omni-extension-toast img").attr("src", chrome.runtime.getURL("assets/check.svg"));
 
 		// Request actions from the background
 		chrome.runtime.sendMessage({request:"get-actions"}, (response) => {
@@ -25,9 +35,9 @@ $(document).ready(() => {
 		// New tab page workaround
 		if (window.location.href == "chrome-extension://mpanekjjajcabgnlbabmopeenljeoggm/newtab.html") {
 			isOpen = true;
-			$("#omni-extension").removeClass("omni-closing");
+			$o("#omni-extension").removeClass("omni-closing");
 			window.setTimeout(() => {
-				$("#omni-extension input").focus();
+				$o("#omni-extension input").focus();
 			}, 100);
 		}
 	});
@@ -38,9 +48,9 @@ $(document).ready(() => {
 			skip = "style='display:none'";
 		}
 		if (index != 0) {
-			$("#omni-extension #omni-list").append("<div class='omni-item' "+skip+" data-index='"+index+"' data-type='"+action.type+"'>"+img+"<div class='omni-item-details'><div class='omni-item-name'>"+action.title+"</div><div class='omni-item-desc'>"+action.desc+"</div></div>"+keys+"<div class='omni-select'>Select <span class='omni-shortcut'>⏎</span></div></div>");
+			$o("#omni-extension #omni-list").append("<div class='omni-item' "+skip+" data-index='"+index+"' data-type='"+action.type+"'>"+img+"<div class='omni-item-details'><div class='omni-item-name'>"+action.title+"</div><div class='omni-item-desc'>"+action.desc+"</div></div>"+keys+"<div class='omni-select'>Select <span class='omni-shortcut'>⏎</span></div></div>");
 		} else {
-			$("#omni-extension #omni-list").append("<div class='omni-item omni-item-active' "+skip+" data-index='"+index+"' data-type='"+action.type+"'>"+img+"<div class='omni-item-details'><div class='omni-item-name'>"+action.title+"</div><div class='omni-item-desc'>"+action.desc+"</div></div>"+keys+"<div class='omni-select'>Select <span class='omni-shortcut'>⏎</span></div></div>");
+			$o("#omni-extension #omni-list").append("<div class='omni-item omni-item-active' "+skip+" data-index='"+index+"' data-type='"+action.type+"'>"+img+"<div class='omni-item-details'><div class='omni-item-name'>"+action.title+"</div><div class='omni-item-desc'>"+action.desc+"</div></div>"+keys+"<div class='omni-select'>Select <span class='omni-shortcut'>⏎</span></div></div>");
 		}
 		if (!action.emoji) {
 			var loadimg = new Image();
@@ -48,14 +58,14 @@ $(document).ready(() => {
 
 			// Favicon doesn't load, use a fallback
 			loadimg.onerror = () => {
-				$(".omni-item[data-index='"+index+"'] img").attr("src", chrome.runtime.getURL("/assets/globe.svg"));
+				$o(".omni-item[data-index='"+index+"'] img").attr("src", chrome.runtime.getURL("/assets/globe.svg"));
 			}
 		}
 	}
 
 	// Add actions to the omni
 	function populateOmni() {
-		$("#omni-extension #omni-list").html("");
+		$o("#omni-extension #omni-list").html("");
 		actions.forEach((action, index) => {
 			var keys = "";
 			if (action.keycheck) {
@@ -76,13 +86,13 @@ $(document).ready(() => {
 				renderAction(action, index, keys, img);
 			}
 		})
-		$(".omni-extension #omni-results").html(actions.length+" results");
+		$o(".omni-extension #omni-results").html(actions.length+" results");
 	}
 
 	// Add filtered actions to the omni
 	function populateOmniFilter(actions) {
 		isFiltered = true;
-		$("#omni-extension #omni-list").html("");
+		$o("#omni-extension #omni-list").html("");
 		const renderRow = (index) => {
 			const action = actions[index]
 			var keys = "";
@@ -103,12 +113,12 @@ $(document).ready(() => {
 				return $("<div class='omni-item omni-item-active' data-index='"+index+"' data-type='"+action.type+"' data-url='"+action.url+"'>"+img+"<div class='omni-item-details'><div class='omni-item-name'>"+action.title+"</div><div class='omni-item-desc'>"+action.url+"</div></div>"+keys+"<div class='omni-select'>Select <span class='omni-shortcut'>⏎</span></div></div>")[0]
 			}
 		}
-		actions.length && new VirtualizedList.default($("#omni-extension #omni-list")[0], {
+		actions.length && new VirtualizedList.default($o("#omni-extension #omni-list")[0], {
 			height: 400,
 			rowHeight: 60,
 			rowCount: actions.length,
 			renderRow,
-			onMount: () => $(".omni-extension #omni-results").html(actions.length+" results"),
+			onMount: () => $o(".omni-extension #omni-results").html(actions.length+" results"),
 		});
 	}
 
@@ -117,14 +127,14 @@ $(document).ready(() => {
 		chrome.runtime.sendMessage({request:"get-actions"}, (response) => {
 			isOpen = true;
 			actions = response.actions;
-			$("#omni-extension input").val("");
+			$o("#omni-extension input").val("");
 			populateOmni();
 			$("html, body").stop();
-			$("#omni-extension").removeClass("omni-closing");
+			$o("#omni-extension").removeClass("omni-closing");
 			window.setTimeout(() => {
-				$("#omni-extension input").focus();
-				focusLock.on($("#omni-extension input").get(0));
-				$("#omni-extension input").focus();
+				$o("#omni-extension input").focus();
+				focusLock.on($o("#omni-extension input").get(0));
+				$o("#omni-extension input").focus();
 			}, 100);
 		});
 	}
@@ -135,28 +145,28 @@ $(document).ready(() => {
 			chrome.runtime.sendMessage({request:"restore-new-tab"});
 		} else {
 			isOpen = false;
-			$("#omni-extension").addClass("omni-closing");
+			$o("#omni-extension").addClass("omni-closing");
 		}
 	}
 
 	// Hover over an action in the omni
 	function hoverItem() {
-		$(".omni-item-active").removeClass("omni-item-active");
+		$o(".omni-item-active").removeClass("omni-item-active");
 		$(this).addClass("omni-item-active");
 	}
 
 	// Show a toast when an action has been performed
 	function showToast(action) {
-		$("#omni-extension-toast span").html('"'+action.title+'" has been successfully performed');
-		$("#omni-extension-toast").addClass("omni-show-toast");
+		$o("#omni-extension-toast span").html('"'+action.title+'" has been successfully performed');
+		$o("#omni-extension-toast").addClass("omni-show-toast");
 		setTimeout(() => {
-			$(".omni-show-toast").removeClass("omni-show-toast");
+			$o(".omni-show-toast").removeClass("omni-show-toast");
 		}, 3000)
 	}
 
 	// Autocomplete commands. Since they all start with different letters, it can be the default behavior
 	function checkShortHand(e, value) {
-		var el = $(".omni-extension input");
+		var el = $o(".omni-extension input");
 		if (e.keyCode != 8) {
 			if (value == "/t") {
 				el.val("/tabs ")
@@ -204,8 +214,8 @@ $(document).ready(() => {
 		checkShortHand(e, value);
 		value = $(this).val().toLowerCase();
 		if (value.startsWith("/history")) {
-			$(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").hide();
-			$(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").hide();
+			$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").hide();
+			$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").hide();
 			var tempvalue = value.replace("/history ", "");
 			var query = "";
 			if (tempvalue != "/history") {
@@ -215,8 +225,8 @@ $(document).ready(() => {
 				populateOmniFilter(response.history);
 			});
 		} else if (value.startsWith("/bookmarks")) {
-			$(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").hide();
-			$(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").hide();
+			$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").hide();
+			$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").hide();
 			var tempvalue = value.replace("/bookmarks ", "");
 			if (tempvalue != "/bookmarks" && tempvalue != "") {
 				var query = value.replace("/bookmarks ", "");
@@ -231,10 +241,10 @@ $(document).ready(() => {
 				populateOmni();
 				isFiltered = false;
 			}
-			$(".omni-extension #omni-list .omni-item").filter(function(){
+			$o(".omni-extension #omni-list .omni-item").filter(function(){
 				if (value.startsWith("/tabs")) {
-					$(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").hide();
-					$(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").hide();
+					$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").hide();
+					$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").hide();
 					var tempvalue = value.replace("/tabs ", "");
 					if (tempvalue == "/tabs") {
 						$(this).toggle($(this).attr("data-type") == "tab");
@@ -243,8 +253,8 @@ $(document).ready(() => {
 						$(this).toggle(($(this).find(".omni-item-name").text().toLowerCase().indexOf(tempvalue) > -1 || $(this).find(".omni-item-desc").text().toLowerCase().indexOf(tempvalue) > -1) && $(this).attr("data-type") == "tab");
 					}
 				} else if (value.startsWith("/remove")) {
-					$(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").hide();
-					$(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").hide();
+					$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").hide();
+					$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").hide();
 					var tempvalue = value.replace("/remove ", "")
 					if (tempvalue == "/remove") {
 						$(this).toggle($(this).attr("data-type") == "bookmark" || $(this).attr("data-type") == "tab");
@@ -253,8 +263,8 @@ $(document).ready(() => {
 						$(this).toggle(($(this).find(".omni-item-name").text().toLowerCase().indexOf(tempvalue) > -1 || $(this).find(".omni-item-desc").text().toLowerCase().indexOf(tempvalue) > -1) && ($(this).attr("data-type") == "bookmark" || $(this).attr("data-type") == "tab"));
 					}
 				} else if (value.startsWith("/actions")) {
-					$(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").hide();
-					$(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").hide();
+					$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").hide();
+					$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").hide();
 					var tempvalue = value.replace("/actions ", "")
 					if (tempvalue == "/actions") {
 						$(this).toggle($(this).attr("data-type") == "action");
@@ -265,46 +275,46 @@ $(document).ready(() => {
 				} else {
 					$(this).toggle($(this).find(".omni-item-name").text().toLowerCase().indexOf(value) > -1 || $(this).find(".omni-item-desc").text().toLowerCase().indexOf(value) > -1);
 					if (value == "") {
-						$(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").hide();
-						$(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").hide();
+						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").hide();
+						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").hide();
 					} else if (!validURL(value)) {
-						$(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").show();
-						$(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").hide();
-						$(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"'] .omni-item-name").html('\"'+value+'\"');
+						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").show();
+						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").hide();
+						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"'] .omni-item-name").html('\"'+value+'\"');
 					} else {
-						$(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").hide();
-						$(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").show();
-						$(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"'] .omni-item-name").html(value);
+						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").hide();
+						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").show();
+						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"'] .omni-item-name").html(value);
 					}
 				}
 			});
 		}
 		
-		$(".omni-extension #omni-results").html($("#omni-extension #omni-list .omni-item:visible").length+" results");
-		$(".omni-item-active").removeClass("omni-item-active");
-		$(".omni-extension #omni-list .omni-item:visible").first().addClass("omni-item-active");
+		$o(".omni-extension #omni-results").html($o("#omni-extension #omni-list .omni-item:visible").length+" results");
+		$o(".omni-item-active").removeClass("omni-item-active");
+		$o(".omni-extension #omni-list .omni-item:visible").first().addClass("omni-item-active");
 	}
 
 	// Handle actions from the omni
 	function handleAction(e) {
-		var action = actions[$(".omni-item-active").attr("data-index")];
+		var action = actions[$o(".omni-item-active").attr("data-index")];
 		closeOmni();
-		if ($(".omni-extension input").val().toLowerCase().startsWith("/remove")) {
+		if ($o(".omni-extension input").val().toLowerCase().startsWith("/remove")) {
 			chrome.runtime.sendMessage({request:"remove", type:action.type, action:action});
-		} else if ($(".omni-extension input").val().toLowerCase().startsWith("/history")) {
+		} else if ($o(".omni-extension input").val().toLowerCase().startsWith("/history")) {
 			if (e.ctrlKey || e.metaKey) {
-				window.open($(".omni-item-active").attr("data-url"));
+				window.open($o(".omni-item-active").attr("data-url"));
 			} else {
-				window.open($(".omni-item-active").attr("data-url"), "_self");
+				window.open($o(".omni-item-active").attr("data-url"), "_self");
 			}
-		} else if ($(".omni-extension input").val().toLowerCase().startsWith("/bookmarks")) {
+		} else if ($o(".omni-extension input").val().toLowerCase().startsWith("/bookmarks")) {
 			if (e.ctrlKey || e.metaKey) {
-				window.open($(".omni-item-active").attr("data-url"));
+				window.open($o(".omni-item-active").attr("data-url"));
 			} else {
-				window.open($(".omni-item-active").attr("data-url"), "_self");
+				window.open($o(".omni-item-active").attr("data-url"), "_self");
 			}
 		} else {
-			chrome.runtime.sendMessage({request:action.action, tab:action, query:$(".omni-extension input").val()});
+			chrome.runtime.sendMessage({request:action.action, tab:action, query:$o(".omni-extension input").val()});
 			switch (action.action) {
 				case "bookmark":
 					if (e.ctrlKey || e.metaKey) {
@@ -346,9 +356,9 @@ $(document).ready(() => {
 					break;
 				case "goto":
 					if (e.ctrlKey || e.metaKey) {
-						window.open(addhttp($(".omni-extension input").val()));
+						window.open(addhttp($o(".omni-extension input").val()));
 					} else {
-						window.open(addhttp($(".omni-extension input").val()), "_self");
+						window.open(addhttp($o(".omni-extension input").val()), "_self");
 					}
 					break;
 				case "print":
@@ -385,17 +395,17 @@ $(document).ready(() => {
 		down[e.keyCode] = true;
 		if (down[38]) {
 			// Up key
-			if ($(".omni-item-active").prevAll("div").not(":hidden").first().length) {
-				var previous = $(".omni-item-active").prevAll("div").not(":hidden").first();
-				$(".omni-item-active").removeClass("omni-item-active");
+			if ($o(".omni-item-active").prevAll("div").not(":hidden").first().length) {
+				var previous = $o(".omni-item-active").prevAll("div").not(":hidden").first();
+				$o(".omni-item-active").removeClass("omni-item-active");
 				previous.addClass("omni-item-active");
 				previous[0].scrollIntoView({block:"nearest", inline:"nearest"});
 			}
 		} else if (down[40]) {
 			// Down key
-			if ($(".omni-item-active").nextAll("div").not(":hidden").first().length) {
-				var next = $(".omni-item-active").nextAll("div").not(":hidden").first();
-				$(".omni-item-active").removeClass("omni-item-active");
+			if ($o(".omni-item-active").nextAll("div").not(":hidden").first().length) {
+				var next = $o(".omni-item-active").nextAll("div").not(":hidden").first();
+				$o(".omni-item-active").removeClass("omni-item-active");
 				next.addClass("omni-item-active");
 				next[0].scrollIntoView({block:"nearest", inline:"nearest"});
 			}
@@ -448,8 +458,12 @@ $(document).ready(() => {
 	});
 
 	$(document).on("click", "#open-page-omni-extension-thing", openShortcuts);
-	$(document).on("mouseover", ".omni-extension .omni-item:not(.omni-item-active)", hoverItem);
-	$(document).on("keyup", ".omni-extension input", search);
-	$(document).on("click", ".omni-item-active", handleAction);
-	$(document).on("click", ".omni-extension #omni-overlay", closeOmni);
+
+	function bindOmniEvents() {
+		var $root = $o("#omni-extension");
+		$root.on("mouseover", ".omni-item:not(.omni-item-active)", hoverItem);
+		$root.on("keyup", "input", search);
+		$root.on("click", ".omni-item-active", handleAction);
+		$root.on("click", "#omni-overlay", closeOmni);
+	}
 });

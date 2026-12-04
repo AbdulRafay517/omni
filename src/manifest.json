@@ -34,13 +34,12 @@
 				"<all_urls>"
 			],
 			"run_at": "document_end",
-			"js": ["focus.js", "jquery.js", "content.js", "virtualized-list.min.js"],
-			"css": ["content.css"]
+			"js": ["focus.js", "jquery.js", "content.js", "virtualized-list.min.js"]
 		}
 	],
 	"web_accessible_resources": [
 		{
-			"resources":  ["content.html", "newtab.html", "assets/*", "popup.css", "popup.js"],
+			"resources":  ["content.html", "content.css", "newtab.html", "assets/*", "popup.css", "popup.js"],
 			"matches": ["<all_urls>"]
 		}
 	],
