@@ -42,51 +42,56 @@ $(document).ready(() => {
 		}
 	});
 
-	function renderAction(action, index, keys, img) {
-		var skip = "";
-		if (action.action == "search" || action.action == "goto") {
-			skip = "style='display:none'";
-		}
-		if (index != 0) {
-			$o("#omni-extension #omni-list").append("<div class='omni-item' "+skip+" data-index='"+index+"' data-type='"+action.type+"'>"+img+"<div class='omni-item-details'><div class='omni-item-name'>"+action.title+"</div><div class='omni-item-desc'>"+action.desc+"</div></div>"+keys+"<div class='omni-select'>Select <span class='omni-shortcut'>⏎</span></div></div>");
+	// Build one row with DOM APIs: titles, URLs and favicons come from pages, so they must never be parsed as HTML
+	function buildRow(action, index, opts) {
+		var el = (tag, cls, text) => {
+			var node = document.createElement(tag);
+			if (cls) node.className = cls;
+			if (text != undefined) node.textContent = text;
+			return node;
+		};
+		var row = el("div", opts.active ? "omni-item omni-item-active" : "omni-item");
+		row.dataset.index = index;
+		row.dataset.type = action.type;
+		if (opts.url != undefined) row.dataset.url = opts.url;
+		if (opts.hidden) row.style.display = "none";
+		if (action.emoji) {
+			row.append(el("span", "omni-emoji-action", action.emojiChar));
 		} else {
-			$o("#omni-extension #omni-list").append("<div class='omni-item omni-item-active' "+skip+" data-index='"+index+"' data-type='"+action.type+"'>"+img+"<div class='omni-item-details'><div class='omni-item-name'>"+action.title+"</div><div class='omni-item-desc'>"+action.desc+"</div></div>"+keys+"<div class='omni-select'>Select <span class='omni-shortcut'>⏎</span></div></div>");
+			var globe = chrome.runtime.getURL("/assets/globe.svg");
+			var img = el("img", "omni-icon");
+			img.alt = "favicon";
+			img.addEventListener("error", () => { if (img.src != globe) img.src = globe; });
+			img.addEventListener("load", () => { if (img.naturalWidth + img.naturalHeight === 0) img.src = globe; });
+			img.src = action.favIconUrl || globe;
+			row.append(img);
 		}
-		if (!action.emoji) {
-			var loadimg = new Image();
-			loadimg.src = action.favIconUrl;
-
-			// Favicon doesn't load, use a fallback
-			loadimg.onerror = () => {
-				$o(".omni-item[data-index='"+index+"'] img").attr("src", chrome.runtime.getURL("/assets/globe.svg"));
-			}
+		var details = el("div", "omni-item-details");
+		details.append(el("div", "omni-item-name", action.title), el("div", "omni-item-desc", opts.desc));
+		row.append(details);
+		if (action.keycheck) {
+			var keys = el("div", "omni-keys");
+			action.keys.forEach((key) => keys.append(el("span", "omni-shortcut", key)));
+			row.append(keys);
 		}
+		var select = el("div", "omni-select", "Select ");
+		select.append(el("span", "omni-shortcut", "⏎"));
+		row.append(select);
+		return row;
 	}
 
 	// Add actions to the omni
 	function populateOmni() {
 		$o("#omni-extension #omni-list").html("");
+		var list = $o("#omni-extension #omni-list");
 		actions.forEach((action, index) => {
-			var keys = "";
-			if (action.keycheck) {
-					keys = "<div class='omni-keys'>";
-					action.keys.forEach(function(key){
-						keys += "<span class='omni-shortcut'>"+key+"</span>";
-					});
-					keys += "</div>";
-			}
-			
-			// Check if the action has an emoji or a favicon
-			if (!action.emoji) {
-				var onload = 'if ("naturalHeight" in this) {if (this.naturalHeight + this.naturalWidth === 0) {this.onerror();return;}} else if (this.width + this.height == 0) {this.onerror();return;}';
-				var img = "<img src='"+action.favIconUrl+"' alt='favicon' onload='"+onload+"' onerror='this.src=&quot;"+chrome.runtime.getURL("/assets/globe.svg")+"&quot;' class='omni-icon'>";
-				renderAction(action, index, keys, img);
-			} else {
-				var img = "<span class='omni-emoji-action'>"+action.emojiChar+"</span>";
-				renderAction(action, index, keys, img);
-			}
+			list.append(buildRow(action, index, {
+				active: index == 0,
+				hidden: action.action == "search" || action.action == "goto",
+				desc: action.desc,
+			}));
 		})
-		$o(".omni-extension #omni-results").html(actions.length+" results");
+		$o(".omni-extension #omni-results").text(actions.length+" results");
 	}
 
 	// Add filtered actions to the omni
@@ -94,24 +99,8 @@ $(document).ready(() => {
 		isFiltered = true;
 		$o("#omni-extension #omni-list").html("");
 		const renderRow = (index) => {
-			const action = actions[index]
-			var keys = "";
-			if (action.keycheck) {
-					keys = "<div class='omni-keys'>";
-					action.keys.forEach(function(key){
-						keys += "<span class='omni-shortcut'>"+key+"</span>";
-					});
-					keys += "</div>";
-			}
-			var img = "<img src='"+action.favIconUrl+"' alt='favicon' onerror='this.src=&quot;"+chrome.runtime.getURL("/assets/globe.svg")+"&quot;' class='omni-icon'>";
-			if (action.emoji) {
-				img = "<span class='omni-emoji-action'>"+action.emojiChar+"</span>"
-			}
-			if (index != 0) {
-				return $("<div class='omni-item' data-index='"+index+"' data-type='"+action.type+"' data-url='"+action.url+"'>"+img+"<div class='omni-item-details'><div class='omni-item-name'>"+action.title+"</div><div class='omni-item-desc'>"+action.url+"</div></div>"+keys+"<div class='omni-select'>Select <span class='omni-shortcut'>⏎</span></div></div>")[0]
-			} else {
-				return $("<div class='omni-item omni-item-active' data-index='"+index+"' data-type='"+action.type+"' data-url='"+action.url+"'>"+img+"<div class='omni-item-details'><div class='omni-item-name'>"+action.title+"</div><div class='omni-item-desc'>"+action.url+"</div></div>"+keys+"<div class='omni-select'>Select <span class='omni-shortcut'>⏎</span></div></div>")[0]
-			}
+			const action = actions[index];
+			return buildRow(action, index, {active: index == 0, desc: action.url, url: action.url});
 		}
 		actions.length && new VirtualizedList.default($o("#omni-extension #omni-list")[0], {
 			height: 400,
@@ -157,7 +146,7 @@ $(document).ready(() => {
 
 	// Show a toast when an action has been performed
 	function showToast(action) {
-		$o("#omni-extension-toast span").html('"'+action.title+'" has been successfully performed');
+		$o("#omni-extension-toast span").text('"'+action.title+'" has been successfully performed');
 		$o("#omni-extension-toast").addClass("omni-show-toast");
 		setTimeout(() => {
 			$o(".omni-show-toast").removeClass("omni-show-toast");
@@ -280,11 +269,11 @@ $(document).ready(() => {
 					} else if (!validURL(value)) {
 						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").show();
 						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").hide();
-						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"'] .omni-item-name").html('\"'+value+'\"');
+						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"'] .omni-item-name").text('"'+value+'"');
 					} else {
 						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "search")+"']").hide();
 						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"']").show();
-						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"'] .omni-item-name").html(value);
+						$o(".omni-item[data-index='"+actions.findIndex(x => x.action == "goto")+"'] .omni-item-name").text(value);
 					}
 				}
 			});

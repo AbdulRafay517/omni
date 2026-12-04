@@ -77,6 +77,16 @@ const tests = {
 		assert.deepEqual(page.errors.map(String), []);
 		await page.close();
 	},
+	async title_is_text() {
+		await newPage("evil-title.html");
+		const page = await newPage("plain.html");
+		await openOmni(page);
+		const names = await page.locator(".omni-item-name").allTextContents();
+		assert.ok(names.some((n) => n.includes("<img src=x")), "evil title should render as literal text");
+		assert.equal(await page.evaluate(() => window.__pwned), undefined);
+		const handlers = await page.evaluate(() => document.getElementById("omni-host").shadowRoot.querySelectorAll("[onerror],[onload]").length);
+		assert.equal(handlers, 0, "no inline event-handler attributes in Omni rows");
+	},
 	async esc_closes() {
 		const page = await newPage("plain.html");
 		await openOmni(page);
