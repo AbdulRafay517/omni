@@ -46,6 +46,8 @@ export async function openOmni(page) {
 	}, target);
 	await page.locator("#omni-host").waitFor({ state: "attached", timeout: 3000 });
 	await page.locator("#omni-extension input").waitFor({ state: "visible", timeout: 3000 });
+	// Omni focuses its input 100 ms after showing it; typing earlier would go to the page
+	await page.waitForFunction(() => document.getElementById("omni-host").shadowRoot.activeElement?.tagName === "INPUT", null, { timeout: 3000 });
 }
 
 const style = (loc, prop) => loc.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
